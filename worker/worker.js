@@ -8,6 +8,7 @@
 //   PASSTHROUGH      1            (all other pages are fetched from the website)
 //   BLOCKED_DOMAINS  (optional) comma list of domains you want to refuse, e.g. badsite.com,spam.example
 //   GSB_KEY          (optional, secret) Google Safe Browsing API key: refuses links Google lists as dangerous
+//   TURNSTILE_SECRET (secret) Cloudflare Turnstile SECRET key: the human check is verified here. Set it before deploying.
 // KV namespace binding name: LINKS
 // Click counter (optional): a D1 database bound under the name DB with one table:
 //   CREATE TABLE IF NOT EXISTS clicks (code TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0);
@@ -25,6 +26,17 @@ const RATE_PER_HOUR = 30;
 const RATE_PER_MINUTE = 6;
 // link-preview and search robots are not real visitors, so they are not counted as clicks
 const BOT = /(bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|skype|curl|wget|python|java\/|go-http|okhttp|headless)/i;
+
+// old addresses of the previous website -> where they live now (301 = permanent, keeps search traffic)
+const MOVED = {
+  '/url-click-counter/': '/link-click-counter/',
+  '/about-us/': '/about/',
+  '/contact-us/': '/contact/',
+  '/report-abuse/': '/report-link/',
+  '/terms-and-conditions/': '/terms/'
+};
+const removed = () => new Response('This link has been removed.', { status: 410, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow' } });
+function hostOf(u) { try { return new URL(u).hostname.toLowerCase(); } catch (e) { return ''; } }
 
 async function countClick(env, code) {
   if (!env.DB) return;
@@ -90,6 +102,34 @@ async function unsafeByGoogle(url, env) {
   } catch (e) { return false; }
 }
 
+// Cloudflare Turnstile: checks the token the browser got from the human check.
+//  - no TURNSTILE_SECRET set        -> check skipped
+//  - token missing / invalid / used -> refused (the site then fetches a fresh token and retries by itself)
+//  - OUR set-up is wrong (bad secret) or Cloudflare has a problem -> NOT the visitor's fault: let them through
+//    (the per-connection rate limit still applies) and leave a warning in the Worker logs.
+async function verifyTurnstile(token, ip, env) {
+  if (!env.TURNSTILE_SECRET) return true;
+  if (!token || typeof token !== 'string' || token.length > 2048) return false;
+  try {
+    const fd = new FormData();
+    fd.append('secret', env.TURNSTILE_SECRET);
+    fd.append('response', token);
+    if (ip) fd.append('remoteip', ip);
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: fd });
+    const d = await r.json();
+    if (d && d.success) return true;
+    const codes = (d && d['error-codes']) || [];
+    if (codes.some(c => c === 'missing-input-secret' || c === 'invalid-input-secret' || c === 'internal-error')) {
+      console.warn('Turnstile set-up or service problem, letting the request through:', codes.join(','));
+      return true;
+    }
+    return false;
+  } catch (e) {
+    console.warn('Turnstile check unreachable, letting the request through:', String(e));
+    return true;
+  }
+}
+
 // Rate limiting without KV writes (KV's free plan allows only 1000 writes a day, so counters must not use it).
 // Uses the data-centre cache: not perfectly global, but enough to stop floods.
 async function bump(key, ttl) {
@@ -124,6 +164,8 @@ async function shorten(req, env, base, selfHost, cors) {
   const bad = checkTarget(data && data.url, selfHost, env);
   if (bad) return fail(1, bad, 400, cors);
   if (await limited(req)) return fail(3, 'Too many links from this connection. Try again in an hour.', 429, cors);
+  if (!(await verifyTurnstile(data.token, req.headers.get('CF-Connecting-IP'), env)))
+    return fail(7, 'Please complete the human check and try again.', 400, cors);
   const target = new URL(String(data.url).trim()).href;
   if (await unsafeByGoogle(target, env)) return fail(1, 'That link was not accepted because it is reported as unsafe.', 400, cors);
   const alias = String((data && data.alias) || '').trim();
@@ -148,6 +190,8 @@ function harden(res) {
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   h.set('Strict-Transport-Security', 'max-age=15552000');
+  // Report-Only first: it only logs problems in the browser console. Rename to Content-Security-Policy once the console is clean.
+  h.set('Content-Security-Policy-Report-Only', "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://urlshort.tr; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 
@@ -158,6 +202,9 @@ export default {
     const selfHost = new URL(base).hostname;
     const cors = corsFor(req, env);
     const pass = env.PASSTHROUGH === '1';
+
+    const slash = url.pathname.endsWith('/') ? url.pathname : url.pathname + '/';
+    if (MOVED[slash] && (req.method === 'GET' || req.method === 'HEAD')) return Response.redirect(base + MOVED[slash], 301);
 
     if (url.pathname === '/api/shorten') {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -172,6 +219,7 @@ export default {
     if (m && (req.method === 'GET' || req.method === 'HEAD') && !RESERVED.has(m[1].toLowerCase())) {
       const target = await env.LINKS.get('l:' + m[1]);
       if (target) {
+        if (blockedDomain(hostOf(target), env)) return removed();
         if (req.method === 'GET' && !BOT.test(req.headers.get('User-Agent') || '')) ctx.waitUntil(countClick(env, m[1]));
         return new Response(null, { status: 302, headers: { Location: target, 'Cache-Control': 'private, max-age=0', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' } });
       }
@@ -180,6 +228,7 @@ const pv = /^\/([A-Za-z0-9_]{5,30})\+$/.exec(url.pathname);
     if (pv && req.method === 'GET') {
       const target = await env.LINKS.get('l:' + pv[1]);
       if (target) {
+        if (blockedDomain(hostOf(target), env)) return removed();
         const clicks = await readClicks(env, pv[1]);
         const esc = target.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const page = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Where this link goes</title>' +
