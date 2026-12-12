@@ -84,5 +84,5 @@
   // WCAG contrast ratio, 1 to 21. Codes with less than about 4 scan badly.
   function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
 
-  w.QRTool = { draw: draw, svg: svg, downloadPNG: downloadPNG, downloadSVG: downloadSVG, contrast: contrast };
+  w.QRTool = { draw: draw, svg: svg, downloadPNG: downloadPNG, downloadSVG: downloadSVG, contrast: contrast, lum: lum };
 })(window);

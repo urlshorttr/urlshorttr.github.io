@@ -9,15 +9,30 @@
   var copyBtn = $('copyBtn'), openLink = $('openLink');
   var recentBox = $('recent'), recentList = $('recentList'), clearRecent = $('clearRecent');
   var STORE = 'urlshort:v2', current = null, tsId = null, tsToken = '', TS = window.URLSHORT_TS || '';
-  // Cloudflare Turnstile (human check). Only loads when a site key is set in config.json.
+  // Cloudflare Turnstile (human check). It starts by itself right after the page has loaded, so the token is normally
+  // ready before anyone has finished typing. If it is not ready yet, the form waits quietly instead of showing an error.
+  var ERR7 = 'Please complete the human check and try again.';
+  var tsStarted = false, pending = null, tsWait = null, keepErr = false;
+  function onToken(t) {
+    tsToken = t;
+    if (!keepErr && status.className.indexOf('err') > -1 && status.textContent === (T.err7 || ERR7)) say('');
+    if (pending) { var p = pending; pending = null; clearTimeout(tsWait); p(); }
+  }
+  function tsFail() {   // the human check could not start (blocked or offline)
+    if (!pending) return;
+    pending = null; clearTimeout(tsWait); finish(false); say(T.err7 || ERR7, 'err');
+  }
   function initTS() {
-    if (!TS || !$('ts')) return;
+    if (!TS || !$('ts') || tsStarted) return;
+    tsStarted = true;
     var sc = document.createElement('script');
     sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; sc.async = true;
     sc.onload = function () {
       if (!window.turnstile) return;
-      tsId = window.turnstile.render('#ts', { sitekey: TS, callback: function (t) { tsToken = t; }, 'expired-callback': function () { tsToken = ''; }, 'error-callback': function () { tsToken = ''; } });
+      tsId = window.turnstile.render('#ts', { sitekey: TS, appearance: 'interaction-only', callback: onToken,
+        'expired-callback': function () { tsToken = ''; }, 'error-callback': function () { tsToken = ''; tsFail(); } });
     };
+    sc.onerror = function () { tsStarted = false; tsFail(); };
     document.head.appendChild(sc);
   }
   function resetTS() { tsToken = ''; try { if (tsId !== null && window.turnstile) window.turnstile.reset(tsId); } catch (e) {} }
@@ -37,6 +52,7 @@
   function load() { try { return JSON.parse(localStorage.getItem(STORE)) || { cache: {}, recent: [] }; } catch (e) { return { cache: {}, recent: [] }; } }
   function save(d) { try { localStorage.setItem(STORE, JSON.stringify(d)); } catch (e) {} }
 
+  function apiOrigin() { try { return new URL(API).origin; } catch (e) { return ''; } }
   function request(longUrl, custom) {
     if (!API) return Promise.reject({ code: 'setup' });
     var ctl = window.AbortController ? new AbortController() : null;
@@ -44,14 +60,13 @@
     var body = JSON.stringify({ url: longUrl, alias: custom || '', token: tsToken });
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, signal: ctl ? ctl.signal : undefined })
       .then(function (r) { return r.json(); })
-      .then(function (d) { clearTimeout(timer); if (d && d.shorturl) return d.shorturl; throw { code: d && d.errorcode }; },
+      .then(function (d) { clearTimeout(timer); if (d && d.shorturl && String(d.shorturl).indexOf(apiOrigin() + '/') === 0) return d.shorturl; throw { code: d && d.errorcode }; },
             function () { clearTimeout(timer); throw { code: 'net' }; });
   }
   function explain(e) {
     var c = e && e.code;
     if (c === 'setup') return T.setup;
     if (c === 7) return T.err7 || 'Please complete the human check and try again.';
-    if (c === 8) return T.err8 || T.err4;
     if (c === 1) return T.err1; if (c === 2) return T.err2; if (c === 3) return T.err3; if (c === 4) return T.err4;
     return T.net;
   }
@@ -92,14 +107,28 @@
     if (n.error) { say(n.error, 'err'); input.focus(); return; }
     var custom = alias ? alias.value.trim() : '';
     if (custom && !/^[A-Za-z0-9_]{5,30}$/.test(custom)) { say(T.alias_bad, 'err'); alias.focus(); return; }
-    if (TS && !tsToken) { say(T.err7 || 'Please complete the human check and try again.', 'err'); return; }
     var hit = load().cache[n.url + '|' + custom];
     if (hit) { show(n.url, hit); say(T.seen_before, 'ok'); return; }
-    btn.disabled = true; btn.textContent = T.shortening; say(T.contacting);
-    request(n.url, custom).then(function (u) { show(n.url, u); remember(n.url, u, custom); say(T.done, 'ok'); },
-      function (err) { say(explain(err), 'err'); })
-      .then(function () { btn.disabled = false; btn.textContent = T.btn_shorten; resetTS(); });
+    keepErr = false;
+    send(n, custom, false);
   });
+
+  function finish(reset) { btn.disabled = false; btn.textContent = T.btn_shorten; if (reset !== false) resetTS(); }
+  function send(n, custom, retried) {
+    if (TS && !tsToken) {   // token not ready yet: wait for it quietly, then carry on by itself
+      initTS(); btn.disabled = true; btn.textContent = T.shortening; say(T.contacting);
+      pending = function () { send(n, custom, retried); };
+      clearTimeout(tsWait);
+      tsWait = setTimeout(function () { if (!pending) return; pending = null; finish(true); say(T.err7 || ERR7, 'err'); }, 20000);
+      return;
+    }
+    btn.disabled = true; btn.textContent = T.shortening; say(T.contacting);
+    request(n.url, custom).then(function (u) { show(n.url, u); remember(n.url, u, custom); say(T.done, 'ok'); finish(); },
+      function (err) {
+        if (err && err.code === 7 && !retried) { resetTS(); send(n, custom, true); return; }   // token expired or already used: get a fresh one and try once more, silently
+        keepErr = true; say(explain(err), 'err'); finish();   // keepErr: the message stays until the next try
+      });
+  }
 
   copyBtn.addEventListener('click', function () {
     if (!current) return;
@@ -114,5 +143,8 @@
   $('dlPng').addEventListener('click', function () { if (current) QRTool.downloadPNG(current, dlo, 'urlshort-qr.png'); });
   $('dlSvg').addEventListener('click', function () { if (current) QRTool.downloadSVG(current, dlo, 'urlshort-qr.svg'); });
   if (clearRecent) clearRecent.addEventListener('click', function () { save({ cache: {}, recent: [] }); renderRecent(); });
-  renderRecent(); initTS();
+  renderRecent();
+  function later() { if (window.requestIdleCallback) window.requestIdleCallback(initTS, { timeout: 3000 }); else setTimeout(initTS, 1500); }
+  if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
+  input.addEventListener('focus', initTS, { once: true });
 })();

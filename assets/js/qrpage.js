@@ -24,7 +24,7 @@
       return;
     }
     if (c < 4) { msg.textContent = T.qr_lowcontrast; msg.className = 'hint err'; }
-    else if (fg.value.toLowerCase() > bg.value.toLowerCase()) { msg.textContent = T.qr_inverted; }
+    else if (QRTool.lum(fg.value) > QRTool.lum(bg.value)) { msg.textContent = T.qr_inverted; }
   }
   function later() { clearTimeout(timer); timer = setTimeout(render, 120); }
   [text, sizeSel, levelSel, fg, bg].forEach(function (el) { el.addEventListener('input', later); el.addEventListener('change', later); });

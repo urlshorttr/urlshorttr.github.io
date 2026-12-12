@@ -31,6 +31,6 @@
     var a = document.createElement('a'); a.className = 'btn'; a.href = hit.url; a.setAttribute('data-setlang', hit.code); a.textContent = hit.switch_label;
     var no = document.createElement('button'); no.type = 'button'; no.className = 'linkish'; no.textContent = hit.dismiss_label;
     no.addEventListener('click', function () { try { localStorage.setItem('urlshort:sg-no', '1'); } catch (x) {} bar.remove(); });
-    bar.appendChild(a); bar.appendChild(no); document.body.insertBefore(bar, document.body.firstChild);
+    bar.appendChild(a); bar.appendChild(no); document.body.appendChild(bar);
   } catch (x) {}
 })();
