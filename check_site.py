@@ -37,3 +37,4 @@ print('sitemap urls',len(locs),'dupes',len(locs)-len(set(locs)))
 for l in locs:
     if not exists(l.replace('https://urlshort.tr','')): print('SITEMAP dead',l); bad+=1
 print('pages',len(pages),'problems',bad)
+sys.exit(1 if bad else 0)

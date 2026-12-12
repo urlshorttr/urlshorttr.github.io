@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the whole urlshort.tr website (plain HTML) into ./out . Run: python3 build.py"""
-import json, os, re, shutil, html, datetime, sys
+import json, os, re, shutil, html, datetime, sys, subprocess
 import yaml, markdown
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -8,6 +8,18 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'out')
 CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8'))
 SITE = CFG['site_url'].rstrip('/')
 TODAY = datetime.date.today().isoformat()
+
+def git_date(path):
+    """Date of the last git commit that touched `path` (for honest sitemap lastmod). Falls back to today."""
+    try:
+        d = subprocess.check_output(['git', 'log', '-1', '--format=%cs', '--', path], cwd=HERE, text=True, stderr=subprocess.DEVNULL).strip()
+        return d or TODAY
+    except Exception:
+        return TODAY
+
+def nice_date(s):
+    d = datetime.date.fromisoformat(s)
+    return '%s %d, %d' % (d.strftime('%B'), d.day, d.year)
 CODES = os.environ.get('LANGS', ','.join(CFG['languages'])).split(',')
 
 I18N = {c: yaml.safe_load(open(os.path.join(HERE, 'i18n', c + '.yml'), encoding='utf-8')) for c in CODES}
@@ -17,7 +29,7 @@ OG_LOCALE = {'en': 'en_US', 'hi': 'hi_IN', 'es': 'es_ES', 'pt': 'pt_BR', 'tr': '
 def esc(s): return html.escape(str(s), quote=True)
 def rich(s): return s if '<' in s else html.escape(s, quote=False)
 def strip(s): return re.sub(r'<[^>]+>', '', s)
-def ld(o): return json.dumps(o, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+def ld(o): return json.dumps(o, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
 def prefix(c): return '' if c == 'en' else '/' + c
 def url_of(c, key):
     p = {'home': '/', 'qr': '/qr-code-generator/', 'check': '/check-short-link/'}[key]
@@ -42,7 +54,7 @@ def fill(s, c):
     m = {'print_guide': POST_URL.get('qr-code-size-and-contrast-guide', '/blog/'), 'safe_guide': POST_URL.get('are-short-links-safe', '/blog/'),
          'qr_guide': POST_URL.get('qr-code-size-and-contrast-guide', '/blog/'), 'check': url_of(c, 'check'), 'report': '/report-link/',
          'home': url_of(c, 'home')}
-    return re.sub(r'\[\[(\w+)\]\]', lambda x: m[x.group(1)], s)
+    return re.sub(r'\[\[(\w+)\]\]', lambda x: m.get(x.group(1), x.group(0)), s)
 
 ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a44f5'/%3E%3Cpath fill='%23fff' d='M6 6h8v8H6zM18 6h8v8h-8zM6 18h8v8H6zM18 18h3v3h-3zM23 23h3v3h-3zM18 23h3v3h-3zM23 18h3v3h-3z'/%3E%3C/svg%3E"
 
@@ -53,9 +65,9 @@ def header(c, page):
         return '<a href="%s"%s%s>%s</a>' % (href, ' lang="en"' if english and c != 'en' else '', cur, esc(t[key]))
     return ('<header class="site-header"><div class="wrap header-in">'
         '<a class="logo" href="%s" aria-label="%s"><svg class="logo-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 3h11v11H3zM18 3h11v11H18zM3 18h11v11H3z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M7 7h3v3H7zM22 7h3v3h-3zM7 22h3v3H7zM18 18h4v4h-4zM25 18h4v4h-4zM18 25h4v4h-4zM25 25h4v4h-4z" fill="currentColor"/></svg><span class="logo-text">urlshort<span class="logo-tld">.tr</span></span></a>'
-        '<button class="menu-btn" type="button" aria-label="%s" aria-expanded="false" aria-controls="mainNav">%s</button>'
+        '<button class="menu-btn" type="button" aria-expanded="false" aria-controls="mainNav">%s</button>'
         '<nav class="main-nav" id="mainNav" aria-label="Main">%s%s%s%s</nav>%s</div></header>') % (
-        url_of(c, 'home'), esc(t['logo_aria']), esc(t['menu']), esc(t['menu']),
+        url_of(c, 'home'), esc(t['logo_aria']), esc(t['menu']),
         a(url_of(c, 'home'), 'nav_shorten', 'shorten'), a(url_of(c, 'qr'), 'nav_qr', 'qr'),
         a('/blog/', 'nav_guides', 'blog', True), a('/about/', 'nav_about', 'about', True), langmenu(c, page, 'menu'))
 
@@ -67,7 +79,7 @@ def langmenu(c, page, mode):
     items = ''.join('<li><a href="%s" lang="%s" hreflang="%s" data-setlang="%s"%s>%s</a></li>' % (
         alt_url(l, page), l, l, l, ' aria-current="true"' if l == c else '', esc(I18N[l]['lang_name'])) for l in CODES)
     if mode == 'menu':
-        return '<details class="langs"><summary aria-label="%s">%s</summary><ul>%s</ul></details>' % (esc(I18N[c]['ui']['foot_languages']), c.upper(), items)
+        return '<details class="langs"><summary>%s<span class="sr-only"> %s</span></summary><ul>%s</ul></details>' % (c.upper(), esc(I18N[c]['ui']['foot_languages']), items)
     return '<ul class="foot-langs">%s</ul>' % items
 
 SOCIAL = {
@@ -96,7 +108,7 @@ def footer(c, page):
       '<div><h2 class="foot-h">%s</h2><ul>%s<li><a href="/blog/"%s>%s</a></li></ul></div>'
       '<div><h2 class="foot-h">%s</h2><ul><li><a href="/about/"%s>%s</a></li><li><a href="/editorial-policy/"%s>%s</a></li><li><a href="/contact/"%s>%s</a></li><li><a href="/privacy/"%s>%s</a></li><li><a href="/terms/"%s>%s</a></li><li><a href="/disclaimer/"%s>%s</a></li></ul></div>'
       '</div><div class="foot-lang"><h2 class="foot-h">%s</h2>%s</div>%s%s'
-      '<p class="copy">Copyright&copy; <span class="js-year">%s</span> urlshort.tr. All Rights Reserved.</p></div></footer>') % (
+      '<p class="copy">Copyright &copy; <span class="js-year">%s</span> urlshort.tr. All Rights Reserved.</p></div></footer>') % (
       esc(t['foot_tag']), esc(t['foot_tools']),
       url_of(c, 'home'), esc(t['foot_shortener']), url_of(c, 'qr'), esc(t['foot_qr']), url_of(c, 'check'), esc(t['foot_check']), en, esc(t['foot_report']),
       esc(t['foot_latest']), latest, en, esc(t['foot_all_guides']),
@@ -143,8 +155,10 @@ def page_html(c, page, body, jsfiles=(), tstrings=None):
     langs = [dict(code=l, name=I18N[l]['lang_name'], url=alt_url(l, page), dir=I18N[l].get('dir', 'ltr'),
                   switch_label=I18N[l]['js']['sg_switch'], dismiss_label=I18N[l]['js']['sg_dismiss']) for l in CODES]
     ts = dict(L['js']); ts.update(tstrings or {})
-    h.append('<script>window.T=%s;window.LANGS=%s;%s</script>' % (ld(ts), ld(langs), ('window.URLSHORT_API=%s;window.URLSHORT_TS=%s;' % (ld(CFG['api']), ld(CFG.get('turnstile_site_key', '')))) if page.get('tool') == 'home' else ''))
-    for j in list(jsfiles) + ['site.js']: h.append('<script src="/js/%s" defer></script>' % j)
+    boot = {'T': ts, 'LANGS': langs}
+    if page.get('tool') == 'home': boot.update(API=CFG['api'], TS=CFG.get('turnstile_site_key', ''))
+    h.append('<script type="application/json" id="boot">%s</script>' % ld(boot))
+    for j in ['boot.js'] + list(jsfiles) + ['site.js']: h.append('<script src="/js/%s" defer></script>' % j)
     h += ['</body>', '</html>']
     return '\n'.join(h)
 
@@ -214,7 +228,7 @@ def build_home(c):
                 schema=[app_ld(c, m['home_title'], m['home_desc'], path), faq_ld(h['faq'], c),
                         {'@context': 'https://schema.org', '@type': 'WebSite', 'name': 'urlshort.tr', 'url': SITE + '/', 'inLanguage': c},
                         {'@context': 'https://schema.org', '@type': 'Organization', 'name': 'urlshort.tr', 'url': SITE + '/', 'logo': SITE + '/logo-512.png', 'email': CFG['email'],
-                         'sameAs': [u for u in (CFG.get('social') or {}).values() if u]}])
+                         **({'sameAs': [u for u in (CFG.get('social') or {}).values() if u]} if any((CFG.get('social') or {}).values()) else {})}])
     if c == 'en': page['title'] = m['home_title']
     write(path, page_html(c, page, body, ['qrcode.js', 'qrtool.js', 'shortener.js']))
     SITEMAP.append(('home', c))
@@ -279,19 +293,19 @@ def build_static():
     for name in ['about', 'contact', 'report-link', 'editorial-policy', 'disclaimer', 'terms', 'privacy']:
         raw = open(os.path.join(HERE, 'content', name + '.html'), encoding='utf-8').read()
         head, body = raw.split('\n---\n', 1)
-        fm = dict(l.split(': ', 1) for l in head.strip().splitlines())
+        fm = dict(l.split(': ', 1) for l in head.strip().splitlines() if ': ' in l)
         path = '/%s/' % name
         b = '<article class="page"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <span>%s</span></nav><h1>%s</h1><div class="prose">%s</div></article>' % (esc(fm['title']), esc(fm['title']), body)
         page = dict(title=fm['title'], description=fm['description'], path=path, nav='about' if name == 'about' else '',
                     schema=[crumbs_ld([('Home', '/'), (fm['title'], path)])])
-        write(path, page_html('en', page, b)); SITEMAP.append((path, 'en'))
+        write(path, page_html('en', page, b)); SITEMAP.append((path, 'en', git_date('content/%s.html' % name)))
     # blog index
     rows = ''.join('<li><a href="%s"><span class="row-date">%s</span><span class="row-title">%s</span><span class="row-desc">%s</span></a></li>' % (
-        p['url'], datetime.date.fromisoformat(p['date']).strftime('%B %-d, %Y'), esc(p['title']), esc(p['description'])) for p in POSTS)
+        p['url'], nice_date(p['date']), esc(p['title']), esc(p['description'])) for p in POSTS)
     b = '<article class="page"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <span>Guides</span></nav><h1>Guides</h1><p class="lead">Plain-English guides on short links and QR codes: how they work, how to make them well and how to stay safe.</p><ul class="rows" style="margin-top:2rem">%s</ul></article>' % rows
     page = dict(title='Guides on Short Links and QR Codes', description='Practical guides on short links and QR codes: how they work, how to print them so they scan, and how to check a link before you open it.',
                 path='/blog/', nav='blog', schema=[crumbs_ld([('Home', '/'), ('Guides', '/blog/')])])
-    write('/blog/', page_html('en', page, b)); SITEMAP.append(('/blog/', 'en'))
+    write('/blog/', page_html('en', page, b)); SITEMAP.append(('/blog/', 'en', POSTS[0]['date']))
     for i, p in enumerate(POSTS):
         tools = p['tools']
         links = []
@@ -302,7 +316,7 @@ def build_static():
         more = ''.join('<li><a href="%s"><span class="row-title">%s</span><span class="row-desc">%s</span></a></li>' % (q['url'], esc(q['title']), esc(q['description'])) for q in others)
         mins = p['words'] // 200 + 1
         b = f'''<article class="post"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/blog/">Guides</a> / <span>{esc(p['title'])}</span></nav>
-<h1>{esc(p['title'])}</h1><p class="post-meta"><time datetime="{p['date']}">{datetime.date.fromisoformat(p['date']).strftime('%B %-d, %Y')}</time> &middot; {mins} min read</p>
+<h1>{esc(p['title'])}</h1><p class="post-meta"><time datetime="{p['date']}">{nice_date(p['date'])}</time> &middot; {mins} min read</p>
 <div class="prose">{p['html']}</div>
 <aside class="try"><h2>Try it yourself</h2><p>{try_}. Both are free and need no account.</p></aside></article>
 <section class="more"><h2>More guides</h2><ul class="rows">{more}</ul></section>'''
@@ -331,7 +345,7 @@ def build_pages():
             esc(fm['title']), esc(fm['title']), markdown.markdown(body, extensions=['tables', 'fenced_code', 'sane_lists']))
         page = dict(title=fm['title'], description=fm['description'], path=path, nav='',
                     schema=[crumbs_ld([('Home', '/'), (fm['title'], path)])])
-        write(path, page_html('en', page, b)); SITEMAP.append((path, 'en'))
+        write(path, page_html('en', page, b)); SITEMAP.append((path, 'en', git_date('pages/' + fn)))
 
 def build_files():
     shutil.copytree(os.path.join(HERE, 'assets', 'css'), os.path.join(OUT, 'css'))
@@ -350,7 +364,7 @@ def build_files():
     for e in SITEMAP:
         if e[0] in ('home', 'qr', 'check'):
             for l in CODES:
-                x.append('<url><loc>%s</loc><lastmod>%s</lastmod>' % (SITE + url_of(l, e[0]), TODAY))
+                x.append('<url><loc>%s</loc><lastmod>%s</lastmod>' % (SITE + url_of(l, e[0]), git_date('i18n/%s.yml' % l)))
                 for a in CODES: x.append('<xhtml:link rel="alternate" hreflang="%s" href="%s"/>' % (a, SITE + url_of(a, e[0])))
                 x.append('<xhtml:link rel="alternate" hreflang="x-default" href="%s"/></url>' % (SITE + url_of('en', e[0])))
         else:
