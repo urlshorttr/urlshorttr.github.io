@@ -178,6 +178,7 @@ js:
   press_copy: "Pressione Ctrl+C para copiar: "
   show_qr: "Mostrar QR"
   setup: "O serviço de links ainda não está conectado."
+  err7: "Conclua a verificação humana e tente novamente."
   err1: "Esse link não foi aceito. Confira o endereço e tente de novo. Links de outros serviços de encurtamento não são aceitos."
   err2: "Esse final personalizado não está disponível. Use de 5 a 30 letras, números ou sublinhados, ou tente outro."
   err3: "Links demais a partir desta conexão. Tente novamente em uma hora."

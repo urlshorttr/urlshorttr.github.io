@@ -178,6 +178,7 @@ js:
   press_copy: "Appuyez sur Ctrl+C pour copier : "
   show_qr: "Afficher le QR"
   setup: "Le service de liens n'est pas encore connecté."
+  err7: "Veuillez terminer la vérification humaine et réessayer."
   err1: "Ce lien n'a pas été accepté. Vérifiez l'adresse et réessayez. Les liens vers d'autres services de raccourcissement ne sont pas acceptés."
   err2: "Cette fin personnalisée n'est pas disponible. Utilisez de 5 à 30 lettres, chiffres ou tirets bas, ou essayez-en une autre."
   err3: "Trop de liens depuis cette connexion. Réessayez dans une heure."

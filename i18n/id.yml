@@ -178,6 +178,7 @@ js:
   press_copy: "Tekan Ctrl+C untuk menyalin: "
   show_qr: "Tampilkan QR"
   setup: "Layanan tautan belum terhubung."
+  err7: "Selesaikan verifikasi manusia lalu coba lagi."
   err1: "Tautan itu tidak diterima. Periksa alamat dan coba lagi. Tautan ke layanan pemendek lain tidak diterima."
   err2: "Akhiran khusus itu tidak tersedia. Gunakan 5 sampai 30 huruf, angka, atau garis bawah, atau coba yang lain."
   err3: "Terlalu banyak tautan dari koneksi ini. Coba lagi dalam satu jam."

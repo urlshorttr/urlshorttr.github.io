@@ -178,6 +178,7 @@ js:
   press_copy: "Kopyalamak için Ctrl+C tuşlarına basın: "
   show_qr: "QR göster"
   setup: "Bağlantı hizmeti henüz bağlı değil."
+  err7: "Lütfen insan doğrulamasını tamamlayıp tekrar deneyin."
   err1: "Bu bağlantı kabul edilmedi. Adresi kontrol edip tekrar deneyin. Diğer kısaltma hizmetlerinin bağlantıları kabul edilmez."
   err2: "Bu özel uzantı kullanılamıyor. 5 ila 30 harf, rakam veya alt çizgi kullanın ya da başka bir tane deneyin."
   err3: "Bu bağlantıdan çok fazla bağlantı oluşturuldu. Bir saat sonra tekrar deneyin."

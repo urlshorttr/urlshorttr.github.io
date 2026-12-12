@@ -178,6 +178,7 @@ js:
   press_copy: "Zum Kopieren Strg+C drücken: "
   show_qr: "QR anzeigen"
   setup: "Der Link-Dienst ist noch nicht verbunden."
+  err7: "Bitte schließen Sie die Menschenprüfung ab und versuchen Sie es erneut."
   err1: "Dieser Link wurde nicht akzeptiert. Prüfen Sie die Adresse und versuchen Sie es erneut. Links zu anderen Kürzungsdiensten werden nicht akzeptiert."
   err2: "Dieses eigene Ende ist nicht verfügbar. Verwenden Sie 5 bis 30 Buchstaben, Ziffern oder Unterstriche oder probieren Sie ein anderes."
   err3: "Zu viele Links von dieser Verbindung. Versuchen Sie es in einer Stunde erneut."

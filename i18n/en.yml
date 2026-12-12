@@ -178,6 +178,7 @@ js:
   press_copy: "Press Ctrl+C to copy: "
   show_qr: "Show QR"
   setup: "The link service is not connected yet."
+  err7: "Please complete the human check and try again."
   err1: "That link was not accepted. Check the address and try again. Links to other short-link services are not accepted."
   err2: "That custom ending is not available. Use 5 to 30 letters, numbers or underscores, or try another one."
   err3: "Too many links from this connection. Try again in an hour."
