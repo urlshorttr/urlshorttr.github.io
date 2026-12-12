@@ -30,7 +30,7 @@ Type your number and an optional first message. You get a WhatsApp link that ope
 <button id="wa-copy" class="btn" type="button">Copy link</button>
 <a id="wa-test" class="btn" href="#" target="_blank" rel="noopener noreferrer">Test the chat</a>
 </p>
-<canvas id="wa-qr" width="480" height="480" style="width:220px;height:220px;max-width:100%;border:1px solid #e3e6f7;border-radius:10px;background:#fff" aria-label="QR code for the WhatsApp link"></canvas>
+<canvas id="wa-qr" width="480" height="480" style="width:220px;height:220px;max-width:100%;border:1px solid #e3e6f7;border-radius:10px;background:#fff" role="img" aria-label="QR code for the WhatsApp link"></canvas>
 <p style="display:flex;gap:.6rem;flex-wrap:wrap;margin:.8rem 0">
 <button id="wa-png" class="btn" type="button">Download PNG</button>
 <button id="wa-svg" class="btn" type="button">Download SVG</button>
